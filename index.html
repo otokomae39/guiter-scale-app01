@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Guitar Scale Theory Visualizer</title>
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <style>
+        :root {
+            --fret-color: #555;
+            --string-color: #aaa;
+            --bg-color: #2c3e50;
+            --fretboard-wood: #3d2b1f;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 20px; color: #333; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .controls-row { 
+            display: flex; gap: 20px; background: white; padding: 15px; 
+            border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
+            margin-bottom: 20px; align-items: center; flex-wrap: wrap;
+        }
+        
+        .fretboard-container { margin-bottom: 40px; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); overflow-x: auto; }
+        h3 { margin-top: 0; border-left: 5px solid #3498db; padding-left: 10px; color: #2c3e50; }
+
+        .fretboard {
+            display: grid;
+            grid-template-rows: repeat(6, 26px);
+            background: var(--fretboard-wood);
+            position: relative;
+            border-left: 12px solid #111;
+            width: max-content;
+            margin-bottom: 30px;
+        }
+        .string { display: flex; border-bottom: 1px solid var(--string-color); position: relative; align-items: center; }
+        .fret {
+            width: 52px; height: 100%; border-right: 2px solid var(--fret-color);
+            display: flex; justify-content: center; align-items: center; position: relative;
+        }
+        .fret.mark::after {
+            content: ''; position: absolute; width: 10px; height: 10px; background: rgba(255,255,255,0.15);
+            border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1;
+        }
+
+        .note {
+            width: 24px; height: 24px; border-radius: 50%; font-size: 11px; font-weight: bold;
+            display: none; justify-content: center; align-items: center; z-index: 2; color: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        .note.active { display: flex; }
+        .note.scale1 { background: #3498db; }
+        .note.scale2 { background: #e67e22; }
+        .note.root { background: #e74c3c !important; border: 2px solid #f1c40f; }
+        .note.overlap { background: #9b59b6; }
+
+        .fret-number { position: absolute; bottom: -28px; font-size: 12px; color: #777; width: 100%; text-align: center; }
+        .fret-number.highlight { font-weight: 800; color: #333; }
+        .fret-number.large { font-size: 16px; bottom: -32px; color: #000; }
+
+        .view-mode-toggle {
+            background: #ecf0f1; padding: 5px; border-radius: 20px; display: flex; gap: 5px;
+        }
+        .view-mode-toggle button {
+            border: none; padding: 6px 18px; border-radius: 15px; cursor: pointer; font-weight: bold; transition: 0.3s; font-size: 13px;
+        }
+        .view-mode-toggle button.active { background: #34495e; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🎸 Guitar Scale Theory Visualizer</h2>
+
+    <div class="controls-row">
+        <div>
+            <strong>Scale 1 (Blue):</strong>
+            <select id="root1"></select>
+            <select id="type1"></select>
+        </div>
+        <div>
+            <strong>Scale 2 (Orange):</strong>
+            <select id="root2"></select>
+            <select id="type2"></select>
+        </div>
+        <div style="margin-left: auto; display: flex; align-items: center; gap: 12px;">
+            <strong>Display Mode:</strong>
+            <div class="view-mode-toggle">
+                <button id="mode-interval" class="active">Interval</button>
+                <button id="mode-note">Pitch Name</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="fretboard-container">
+        <h3 id="title1">1. </h3>
+        <div id="fb1" class="fretboard"></div>
+    </div>
+
+    <div class="fretboard-container">
+        <h3 id="title2">2. </h3>
+        <div id="fb2" class="fretboard"></div>
+    </div>
+
+    <div class="fretboard-container">
+        <h3>3. Combined (Overlap is Purple)</h3>
+        <div id="fb3" class="fretboard"></div>
+    </div>
+</div>
+
+<script>
+    const notes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    // 度数表記を指定されたシンプルな形式に変更
+    const intervals = ["R", "♭2", "2", "♭3", "3", "4", "♭5", "5", "♭6", "6", "♭7", "7"];
+    
+    const scaleList = [
+        { id: "blues", name: "Blues", pattern: [0, 3, 5, 6, 7, 10] },
+        { id: "min-penta", name: "Minor Penta", pattern: [0, 3, 5, 7, 10] },
+        { id: "maj-penta", name: "Major Penta", pattern: [0, 2, 4, 7, 9] },
+        { id: "major", name: "Major", pattern: [0, 2, 4, 5, 7, 9, 11] },
+        { id: "minor", name: "Natural Minor", pattern: [0, 2, 3, 5, 7, 8, 10] },
+        { id: "harmonic-minor", name: "Harmonic Minor", pattern: [0, 2, 3, 5, 7, 8, 11] },
+        { id: "dorian", name: "Dorian", pattern: [0, 2, 3, 5, 7, 9, 10] },
+        { id: "phrygian", name: "Phrygian", pattern: [0, 1, 3, 5, 7, 8, 10] },
+        { id: "lydian", name: "Lydian", pattern: [0, 2, 4, 6, 7, 9, 11] },
+        { id: "mixolydian", name: "Mixolydian", pattern: [0, 2, 4, 5, 7, 9, 10] },
+        { id: "locrian", name: "Locrian", pattern: [0, 1, 3, 5, 6, 8, 10] }
+    ];
+
+    const tuning = [4, 11, 7, 2, 9, 4];
+    let currentMode = 'interval';
+
+    function init() {
+        const r1 = document.getElementById('root1');
+        const r2 = document.getElementById('root2');
+        const t1 = document.getElementById('type1');
+        const t2 = document.getElementById('type2');
+        const btnInt = document.getElementById('mode-interval');
+        const btnNote = document.getElementById('mode-note');
+
+        notes.forEach((n, i) => {
+            r1.add(new Option(n, i));
+            r2.add(new Option(n, i));
+        });
+
+        scaleList.forEach(s => {
+            t1.add(new Option(s.name, s.id));
+            t2.add(new Option(s.name, s.id));
+        });
+
+        r1.selectedIndex = 0; // C
+        r2.selectedIndex = 9; // A
+        t2.selectedIndex = 1; // Minor Penta
+
+        [r1, r2, t1, t2].forEach(el => el.addEventListener('change', renderAll));
+        
+        btnInt.addEventListener('click', () => { currentMode = 'interval'; btnInt.classList.add('active'); btnNote.classList.remove('active'); renderAll(); });
+        btnNote.addEventListener('click', () => { currentMode = 'note'; btnNote.classList.add('active'); btnInt.classList.remove('active'); renderAll(); });
+
+        renderAll();
+    }
+
+    function createFretboard(elementId) {
+        const fb = document.getElementById(elementId);
+        fb.innerHTML = '';
+        for (let s = 0; s < 6; s++) {
+            const stringDiv = document.createElement('div');
+            stringDiv.className = 'string';
+            for (let f = 0; f <= 24; f++) {
+                const fretDiv = document.createElement('div');
+                fretDiv.className = 'fret';
+                if ([3,5,7,9,15,17,19,21].includes(f) && s === 2) fretDiv.classList.add('mark');
+                if (f === 12 || f === 24) { if(s===1 || s===4) fretDiv.classList.add('mark'); }
+
+                const noteVal = (tuning[s] + f) % 12;
+                const noteCircle = document.createElement('div');
+                noteCircle.className = 'note';
+                noteCircle.dataset.note = noteVal;
+                fretDiv.appendChild(noteCircle);
+
+                if (s === 5) {
+                    const num = document.createElement('div');
+                    num.className = 'fret-number';
+                    num.innerText = f;
+                    const boldFrets = [0, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+                    if (boldFrets.includes(f)) num.classList.add('highlight');
+                    if ([0, 12, 24].includes(f)) num.classList.add('large');
+                    fretDiv.appendChild(num);
+                }
+                stringDiv.appendChild(fretDiv);
+            }
+            fb.appendChild(stringDiv);
+        }
+    }
+
+    function updateTitles(c1, c2) {
+        const s1 = scaleList.find(s => s.id === c1.type);
+        const s2 = scaleList.find(s => s.id === c2.type);
+        document.getElementById('title1').innerText = `1. ${notes[c1.root]} ${s1.name}`;
+        document.getElementById('title2').innerText = `2. ${notes[c2.root]} ${s2.name}`;
+    }
+
+    function renderAll() {
+        createFretboard('fb1');
+        createFretboard('fb2');
+        createFretboard('fb3');
+
+        const config1 = { root: parseInt(document.getElementById('root1').value), type: document.getElementById('type1').value };
+        const config2 = { root: parseInt(document.getElementById('root2').value), type: document.getElementById('type2').value };
+
+        updateTitles(config1, config2);
+        updateSingleScale('fb1', config1, 'scale1');
+        updateSingleScale('fb2', config2, 'scale2');
+        updateCombinedScale('fb3', config1, config2);
+    }
+
+    function getLabel(noteVal, rootVal) {
+        if (currentMode === 'note') return notes[noteVal];
+        const intervalIdx = (noteVal - rootVal + 12) % 12;
+        return intervals[intervalIdx];
+    }
+
+    function updateSingleScale(id, config, cssClass) {
+        const sData = scaleList.find(s => s.id === config.type);
+        const activeNotes = sData.pattern.map(v => (config.root + v) % 12);
+
+        document.querySelectorAll(`#${id} .note`).forEach(el => {
+            const noteVal = parseInt(el.dataset.note);
+            if (activeNotes.includes(noteVal)) {
+                el.classList.add('active', cssClass);
+                el.innerText = getLabel(noteVal, config.root);
+                if (noteVal === config.root) el.classList.add('root');
+            }
+        });
+    }
+
+    function updateCombinedScale(id, c1, c2) {
+        const sData1 = scaleList.find(s => s.id === c1.type);
+        const sData2 = scaleList.find(s => s.id === c2.type);
+        const s1 = sData1.pattern.map(v => (c1.root + v) % 12);
+        const s2 = sData2.pattern.map(v => (c2.root + v) % 12);
+
+        document.querySelectorAll(`#${id} .note`).forEach(el => {
+            const noteVal = parseInt(el.dataset.note);
+            const inS1 = s1.includes(noteVal);
+            const inS2 = s2.includes(noteVal);
+
+            if (inS1 || inS2) {
+                el.classList.add('active');
+                if (inS1 && inS2) el.classList.add('overlap');
+                else if (inS1) el.classList.add('scale1');
+                else el.classList.add('scale2');
+
+                el.innerText = getLabel(noteVal, c1.root);
+                if (noteVal === c1.root || noteVal === c2.root) el.classList.add('root');
+            }
+        });
+    }
+
+    init();
+</script>
+</body>
+</html>
